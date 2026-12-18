@@ -13,6 +13,8 @@ on:
         required: false
         type: string
         default: "NEW DROP"
+  push:
+    branches: [main]
   schedule:
     # Daily at 10:00 UTC = 3:30 PM India time
     - cron: "0 10 * * *"
