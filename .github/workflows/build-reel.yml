@@ -1,17 +1,21 @@
-name: Build product reel
+name: Automatic product reel
 
 on:
   workflow_dispatch:
     inputs:
       image_url:
-        description: Public URL of the product image
-        required: true
+        description: Public URL of the product image (optional; default is the store's sample product)
+        required: false
         type: string
+        default: "https://cdn.shopify.com/s/files/1/1035/7266/8780/files/Front_1_c_1.jpg?v=1796467653"
       headline:
         description: Short text shown on the reel
-        required: true
-        default: "NEW DROP"
+        required: false
         type: string
+        default: "NEW DROP"
+  schedule:
+    # Daily at 10:00 UTC = 3:30 PM India time
+    - cron: "0 10 * * *"
 
 permissions:
   contents: read
@@ -37,11 +41,11 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Generate reel
+        env:
+          IMAGE_URL: ${{ github.event.inputs.image_url || 'https://cdn.shopify.com/s/files/1/1035/7266/8780/files/Front_1_c_1.jpg?v=1796467653' }}
+          HEADLINE: ${{ github.event.inputs.headline || 'NEW DROP' }}
         run: |
-          python reel_maker.py \
-            --image-url "${{ inputs.image_url }}" \
-            --headline "${{ inputs.headline }}" \
-            --output output/instagram-reel.mp4
+          python reel_maker.py --image-url "$IMAGE_URL" --headline "$HEADLINE" --output output/instagram-reel.mp4
 
       - name: Upload reel
         uses: actions/upload-artifact@v4
