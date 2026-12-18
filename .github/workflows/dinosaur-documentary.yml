@@ -1,5 +1,5 @@
 name: Build Hindi kids dinosaur documentary
-# Rebuild after correcting the scene count
+# Build the user's 30-scene, 4-minute script
 
 on:
   workflow_dispatch:
@@ -27,17 +27,17 @@ jobs:
       - name: Install FFmpeg and fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core
 
       - name: Install Python packages
         run: pip install Pillow edge-tts
 
-      - name: Create 5-minute Hindi dinosaur documentary
+      - name: Create 4-minute Hindi dinosaur documentary
         run: python dinosaur_documentary.py
 
       - name: Upload YouTube video
         uses: actions/upload-artifact@v4
         with:
-          name: dinosaur-documentary-hindi
-          path: output/dinosaur-documentary-hindi.mp4
+          name: dinosaur-documentary-hindi-4min
+          path: output/dinosaur-documentary-hindi-4min.mp4
           retention-days: 7
