@@ -1,5 +1,5 @@
 name: Build Hindi kids dinosaur documentary
-# Build the user's 30-scene, 4-minute script
+# Build the user's 30-scene, 4-minute script — artifact path verified
 
 on:
   workflow_dispatch:
