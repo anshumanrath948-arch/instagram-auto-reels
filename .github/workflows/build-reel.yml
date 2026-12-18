@@ -1,0 +1,51 @@
+name: Build product reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: Public URL of the product image
+        required: true
+        type: string
+      headline:
+        description: Short text shown on the reel
+        required: true
+        default: "NEW DROP"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate reel
+        run: |
+          python reel_maker.py \
+            --image-url "${{ inputs.image_url }}" \
+            --headline "${{ inputs.headline }}" \
+            --output output/instagram-reel.mp4
+
+      - name: Upload reel
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-reel
+          path: output/instagram-reel.mp4
+          retention-days: 7
