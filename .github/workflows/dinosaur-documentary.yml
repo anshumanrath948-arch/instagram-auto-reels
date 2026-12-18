@@ -1,0 +1,42 @@
+name: Build Hindi kids dinosaur documentary
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "dinosaur_documentary.py"
+      - ".github/workflows/dinosaur-documentary.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  documentary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install Pillow edge-tts
+
+      - name: Create 5-minute Hindi dinosaur documentary
+        run: python dinosaur_documentary.py
+
+      - name: Upload YouTube video
+        uses: actions/upload-artifact@v4
+        with:
+          name: dinosaur-documentary-hindi
+          path: output/dinosaur-documentary-hindi.mp4
+          retention-days: 7
