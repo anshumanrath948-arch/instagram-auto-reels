@@ -1,4 +1,5 @@
 name: Build Hindi kids dinosaur documentary
+# Rebuild after correcting the scene count
 
 on:
   workflow_dispatch:
