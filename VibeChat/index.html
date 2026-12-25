@@ -31,7 +31,7 @@ button:disabled{opacity:.4}
 </div>
 <div class="row">
   <select id="gender" aria-label="I am"><option value="other">I am: not saying</option><option value="male">I am: male</option><option value="female">I am: female</option></select>
-  <select id="want" aria-label="Match me with" disabled><option value="any">Match: anyone</option><option value="female">Match: women (VIP)</option><option value="male">Match: men (VIP)</option></select>
+  <select id="want" aria-label="Match me with"><option value="any">Match: anyone</option><option value="female" disabled>Match: women (VIP)</option><option value="male" disabled>Match: men (VIP)</option></select>
   <button id="vip">Get VIP, ₹99 for 30 days</button>
 </div>
 <div class="row">
@@ -50,7 +50,7 @@ let cfg, stream, pc, pending = [], chain = Promise.resolve(), running = false;
 const status = t => $('status').textContent = t;
 const say = t => { const d = document.createElement('div'); d.textContent = t; $('log').append(d); $('log').scrollTop = 1e9; };
 const token = () => { try { return localStorage.getItem('vip') || ''; } catch { return ''; } };
-const showVip = () => { const on = +token().split('.')[0] > Date.now(); $('want').disabled = !on; $('vip').hidden = on; };
+const showVip = () => { const on = +token().split('.')[0] > Date.now(); $('want').options[1].disabled = !on; $('want').options[2].disabled = !on; $('vip').hidden = on; };
 const ready = fetch('/config').then(r => r.json()).then(c => { cfg = c; showVip(); });
 
 function hangup() {
@@ -63,10 +63,14 @@ function find() {
 }
 $('start').onclick = async () => {
   if (!$('adult').checked) return status('Tick the 18+ box first.');
+  try { await ready; } catch (e) { return status('Cannot load VibeChat settings. Check your internet connection and refresh the page.'); }
   try {
-    await ready;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera API unavailable');
     stream ||= await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-  } catch { return status('Allow camera and microphone access, then press Start again.'); }
+  } catch (e) {
+    console.error('Camera/microphone error:', e);
+    return status('Camera/microphone could not start: ' + (e.name || e.message) + '. Check browser permissions and close other apps using the camera.');
+  }
   $('me').srcObject = stream;
   running = true; $('start').textContent = 'Next'; $('stop').disabled = false;
   find();
