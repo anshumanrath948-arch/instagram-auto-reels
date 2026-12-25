@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VibeChat</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0 auto;max-width:900px;padding:12px;background:#24123a;color:#fff6fb;font:16px 'Bricolage Grotesque',sans-serif}
+h1{margin:0 0 8px}a{color:#7ff0c8}
+.videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px}
+video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#140922;border-radius:14px}
+#me{transform:scaleX(-1)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+button,select,input{font:inherit;padding:10px 14px;border-radius:8px;border:0}
+button{background:#ff7a90;color:#24123a;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4}
+#log{height:160px;overflow:auto;background:#140922;border-radius:8px;padding:8px;overflow-wrap:anywhere}
+#text{flex:1;min-width:0}
+</style>
+</head>
+<body>
+<h1>VibeChat</h1>
+<div class="videos">
+  <video id="them" autoplay playsinline></video>
+  <video id="me" autoplay playsinline muted></video>
+</div>
+<p id="status" role="status">Confirm your age, then press Start.</p>
+<div class="row">
+  <label><input type="checkbox" id="adult"> I am 18 or older and accept the <a href="/legal" target="_blank">rules</a></label>
+</div>
+<div class="row">
+  <select id="gender" aria-label="I am"><option value="other">I am: not saying</option><option value="male">I am: male</option><option value="female">I am: female</option></select>
+  <select id="want" aria-label="Match me with" disabled><option value="any">Match: anyone</option><option value="female">Match: women (VIP)</option><option value="male">Match: men (VIP)</option></select>
+  <button id="vip">Get VIP, ₹99 for 30 days</button>
+</div>
+<div class="row">
+  <button id="start">Start</button>
+  <button id="stop" disabled>Stop</button>
+  <button id="report" disabled>Report and skip</button>
+</div>
+<div id="log" aria-live="polite"></div>
+<form id="form" class="row"><input id="text" maxlength="500" placeholder="Type a message" aria-label="Message"><button>Send</button></form>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const socket = io();
+let cfg, stream, pc, pending = [], chain = Promise.resolve(), running = false;
+const status = t => $('status').textContent = t;
+const say = t => { const d = document.createElement('div'); d.textContent = t; $('log').append(d); $('log').scrollTop = 1e9; };
+const token = () => { try { return localStorage.getItem('vip') || ''; } catch { return ''; } };
+const showVip = () => { const on = +token().split('.')[0] > Date.now(); $('want').disabled = !on; $('vip').hidden = on; };
+const ready = fetch('/config').then(r => r.json()).then(c => { cfg = c; showVip(); });
+
+function hangup() {
+  pc?.close(); pc = null; pending = [];
+  $('them').srcObject = null; $('report').disabled = true;
+}
+function find() {
+  hangup(); $('log').textContent = '';
+  socket.emit('start', { adult: true, gender: $('gender').value, want: $('want').value, token: token() });
+}
+$('start').onclick = async () => {
+  if (!$('adult').checked) return status('Tick the 18+ box first.');
+  try {
+    await ready;
+    stream ||= await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  } catch { return status('Allow camera and microphone access, then press Start again.'); }
+  $('me').srcObject = stream;
+  running = true; $('start').textContent = 'Next'; $('stop').disabled = false;
+  find();
+};
+$('stop').onclick = () => {
+  running = false; socket.emit('stop'); hangup();
+  stream?.getTracks().forEach(t => t.stop()); stream = null; $('me').srcObject = null;
+  $('start').textContent = 'Start'; $('stop').disabled = true; status('Stopped.');
+};
+$('report').onclick = () => { socket.emit('report'); find(); };
+
+socket.on('waiting', () => status('Waiting for someone to join…'));
+socket.on('notice', status);
+socket.on('left', () => { if (running) { status('They left. Finding someone new…'); setTimeout(() => running && !pc && find(), 1000); } });
+socket.on('disconnect', () => { running = false; hangup(); $('start').textContent = 'Start'; status('Connection lost. Press Start to try again.'); });
+socket.on('chat', t => say('Stranger: ' + t));
+socket.on('matched', async ({ initiator }) => {
+  hangup();
+  const peer = pc = new RTCPeerConnection({ iceServers: cfg.iceServers });
+  status('Connecting…'); $('report').disabled = false;
+  stream.getTracks().forEach(t => peer.addTrack(t, stream));
+  peer.ontrack = e => $('them').srcObject = e.streams[0];
+  peer.onicecandidate = e => e.candidate && socket.emit('signal', { candidate: e.candidate });
+  peer.onconnectionstatechange = () => {
+    if (peer.connectionState === 'connected') status('Connected. Say hello.');
+    if (peer.connectionState === 'failed') status('Video could not connect on this network. Text still works, or press Next.');
+  };
+  if (initiator) {
+    await peer.setLocalDescription(await peer.createOffer());
+    socket.emit('signal', { sdp: peer.localDescription });
+  }
+});
+socket.on('signal', d => chain = chain.then(async () => {
+  const peer = pc;
+  if (!peer) return;
+  if (d.sdp) {
+    await peer.setRemoteDescription(d.sdp);
+    for (const c of pending.splice(0)) await peer.addIceCandidate(c);
+    if (d.sdp.type === 'offer') {
+      await peer.setLocalDescription(await peer.createAnswer());
+      socket.emit('signal', { sdp: peer.localDescription });
+    }
+  } else if (peer.remoteDescription) await peer.addIceCandidate(d.candidate);
+  else pending.push(d.candidate);
+}).catch(console.error));
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const t = $('text').value.trim();
+  if (!t || !pc) return;
+  socket.emit('chat', t); say('You: ' + t); $('text').value = '';
+};
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+  .then(async r => { const j = await r.json(); if (!r.ok) throw Error(j.error); return j; });
+$('vip').onclick = async () => {
+  try {
+    await ready;
+    const order = await post('/create-order');
+    new Razorpay({
+      key: cfg.key, order_id: order.id, name: 'VibeChat', description: 'VIP for 30 days',
+      handler: res => post('/verify', res).then(j => {
+        try { localStorage.setItem('vip', j.token); } catch {}
+        showVip(); status('VIP is active.');
+      }).catch(e => status(e.message))
+    }).open();
+  } catch (e) { status(e.message); }
+};
+</script>
+</body>
+</html>
